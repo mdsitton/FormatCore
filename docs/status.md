@@ -55,7 +55,7 @@ YamlBeef's `YamlBinary` in Lists and Dictionaries. 0.1.3: `Bom.DetectFirstCharac
 
 | ID | Item | Size |
 |----|------|------|
-| A5 | *Audit 2026-12-23.* What is left: UTF-16 input above about 716 MB does not fit a String (1.5 bytes reserved per byte); `BigDecimal`'s conversion to decimal digits is quadratic in the number's length (the radix digits going in are linear); the siblings' own `switch`es over enum values do not skip repeated ones yet (`EnumEmit.RepeatsAValue`, after a release), so an `[AllowDuplicates]` enum with two cases of one value stops their build | S |
+| A5 | *Audit 2026-12-23.* What is left: UTF-16 input above about 716 MB does not fit a String (1.5 bytes reserved per byte); `BigDecimal`'s conversion to decimal digits is quadratic in the number's length (KdlBeef and JsonBeef limit it: `MaxRadixDigits`, `MaxHexDigits`; YamlBeef does not yet) | S |
 | X | XmlBeef follow-ups: `ErrorPolicy` (XML's recovery progress rule differs), `RangeTable` (its ItemRange's capacity field is not in XmlNodeRecord), `InternTable` (XML state per name entry), the shared `Planner` (`migration.md` §9 "XmlBeef") | M |
 | J | JsonBeef follow-ups: canada's and floats' reads stay +0.03-0.16 instructions per byte over 7959c3f (shared number paths, layout); `KeptSource` and `Marks` unused there (`migration.md` §9 "JsonBeef") | S |
 | T | TomlBeef follow-ups: `ShortestDouble.Append` for the canonical float (20% more than corlib's text on float writes, inside the zmij call: find out why); the shared `Planner`/`ValueSpec` for its generator (nesting and `T?`, its O9); the window cursor for memory input (2-8% more, spread over the parser) | M |
