@@ -91,7 +91,8 @@ which order; this file records the design as built. Each section names the sibli
 - Document infrastructure (phase 5, `Storage/`, `Document/`):
   - `ReadShell`: `ReadFileBytes`/`ReadStreamBytes` (the whole input within MaxInputBytes; a larger
     file fails from its size before reading, a growing one at the limit) and `ReadFileInto` (straight
-    into a `TextArena`, JsonBeef's single copy). Failures are `InputError`s; the format maps the kind,
+    into a `TextArena`, JsonBeef's single copy). A file whose length is 0 or unknown (a pipe, `/proc`,
+    `/dev/stdin`) is read to its end (0.1.6). Failures are `InputError`s; the format maps the kind,
     names the source and clears its document.
   - `SideTable<T>` (per-item records beside an item table, in use when not empty, growing with
     defaults; `Copy`/`ClearAt`/`RemoveAt` follow item moves; `Remap` for compaction) and
@@ -164,7 +165,8 @@ which order; this file records the design as built. Each section names the sibli
   rule, and stops the build through `MappingError` with self-contained `[Prefix] Owner.field: …`
   messages.
 - Kit: `Literal`, `IntegerBounds` (**uint64's minimum is 0**: bug 4), `CodeWriter`, `EnumEmit` (case
-  names follow the naming of the level that declares the field, JsonBeef's rule), `Ownership`
+  names follow the naming of the level that declares the field, JsonBeef's rule; `CheckNames`, which the
+  Planner calls, stops the build when two cases get one name, since 0.1.6), `Ownership`
   (`ValueSpec.NeedsDelete`: Strings, containers, and objects, converter values and format scalars
   that are classes, such as YamlBeef's `YamlBinary` since 0.1.4; TOML's date/times are structs).
 - `MappingDriver`: `ApplyToType` emits signatures and a `[Comptime]` entry method into the user's

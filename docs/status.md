@@ -1,9 +1,9 @@
 # FormatCore status
 
 Last reviewed: 2026-12-23 (an audit of the five format repositories; what it found and is not fixed yet
-is under Open items, A1, A2 and A5. After 0.1.5, not released yet: enum cases with one name stop the
-build, files without a size are read to their end, linear radix conversion of big integers, less memory
-for UTF-16. 0.1.5: `DecimalParse` keeps long numbers off the stack, which crashed
+is under Open items, A1, A2 and A5. 0.1.6: enum cases with one name stop the build (`EnumEmit.CheckNames`),
+files without a size are read to their end, linear radix conversion of big integers, less memory for
+UTF-16. 0.1.5: `DecimalParse` keeps long numbers off the stack, which crashed
 KdlBeef, TomlBeef and XmlBeef; the stream cursors never drop more than they have, where KdlBeef's
 recovery corrupted the heap. 0.1.4: `ValueSpec.NeedsDelete` covers format scalars that are classes, for
 YamlBeef's `YamlBinary` in Lists and Dictionaries. 0.1.3: `Bom.DetectFirstCharacter` and
