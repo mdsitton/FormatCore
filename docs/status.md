@@ -1,7 +1,7 @@
 # FormatCore status
 
 Last reviewed: 2026-12-23 (an audit of the five format repositories; what it found and is not fixed yet
-is under Open items, A5. After 0.1.6, not released yet: `ValueSpec.mRelease` (what a struct holds is
+is under Open items, A5. 0.1.7: `ValueSpec.mRelease` (what a struct holds is
 deleted when a read replaces it), `[AllowDuplicates]` enums, a hash without prepared collisions, a token
 of exactly MaxTokenBytes at the end of a stream, and the same UTF-8 errors from a stream as from memory.
 0.1.6: enum cases with one name stop the build (`EnumEmit.CheckNames`), files without a size are read to
