@@ -171,6 +171,42 @@ static class NumbersTests
 		Test.Assert(!DecimalParse.TryParseRadix("10000000000000000", 16, ?));
 	}
 
+	/// A number is as long as its document allows, the stack is not: a 1 MB one parses on a 256 KB stack,
+	/// with and without underscores.
+	[Test]
+	public static void ParseDouble_LongTextStaysOffTheStack()
+	{
+		// (Grown on the heap: a scope String's initial capacity would be on this stack)
+		let plain = scope String()..Append("-1.");
+		plain.Append('5', 1 << 20);
+		let grouped = scope String()..Append("-1_0.");
+		grouped.Append('5', 1 << 20);
+		bool[4] parsed = default;
+		double[2] doubles = default;
+		float[2] floats = default;
+		let thread = scope System.Threading.Thread(new [&]() =>
+			{
+				parsed[0] = DecimalParse.ParseDouble(plain, out doubles[0]);
+				parsed[1] = DecimalParse.ParseDouble(grouped, out doubles[1]);
+				parsed[2] = DecimalParse.ParseFloat32(plain, out floats[0]);
+				parsed[3] = DecimalParse.ParseFloat32(grouped, out floats[1]);
+			}, 256 * 1024);
+		thread.Start(false);
+		thread.Join();
+		for (let ok in parsed)
+			Test.Assert(ok);
+		Test.Assert(doubles[0] == -1.5555555555555556 && doubles[1] == -10.555555555555555);
+		Test.Assert(floats[0] == -1.5555556f && floats[1] == -10.555555f);
+		// Either side of the length where the copy without underscores moves off the stack
+		for (int zeros in 250...260)
+		{
+			let text = scope String()..Append("1_2.5");
+			text.Append('0', zeros);
+			Test.Assert(DecimalParse.ParseDouble(text, let value) && value == 12.5);
+			Test.Assert(DecimalParse.ParseFloat32(text, let single) && single == 12.5f);
+		}
+	}
+
 	static void CheckLayout(double value, FloatLayout layout, StringView expected)
 	{
 		let text = scope String();

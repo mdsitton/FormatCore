@@ -310,17 +310,18 @@ internal static class DecimalParse
 		return (text.Length > 0 && (text[0] == '-' || text[0] == '+')) ? text.Substring(1) : text;
 	}
 
-	/// The text without its sign and underscores, on the stack (or the text itself without its sign).
+	/// The longest text whose copy without underscores goes on the stack; a longer one's is allocated (a
+	/// token is as long as the input allows).
+	const int StackCopyLength = 256;
+
+	/// `text` without its underscores, copied to `buffer` (which holds at least text.Length).
 	[Inline]
-	static StringView Unsigned(StringView text, char8* buffer, int bufferLength, out bool negative)
+	static StringView WithoutSeparators(StringView text, char8* buffer)
 	{
-		StringView body = Unsigned(text, out negative);
-		if (body.IndexOf('_') < 0)
-			return body;
 		int length = 0;
-		for (let c in body)
+		for (let c in text)
 		{
-			if (c != '_' && length < bufferLength)
+			if (c != '_')
 				buffer[length++] = c;
 		}
 		return .(buffer, length);
@@ -359,10 +360,17 @@ internal static class DecimalParse
 
 	static bool ParseDoubleSeparated(StringView text, out double value)
 	{
-		int capacity = Math.Max(text.Length, 1);
-		char8* buffer = capacity <= 256 ? scope:: char8[256]* : scope:: char8[capacity]*;
-		StringView body = Unsigned(text, buffer, capacity, let negative);
-		return ParseDoubleUnsigned(body, negative, out value);
+		StringView body = Unsigned(text, let negative);
+		if (!body.Contains('_'))
+			return ParseDoubleUnsigned(body, negative, out value);
+		if (body.Length <= StackCopyLength)
+		{
+			char8[StackCopyLength] buffer = ?;
+			return ParseDoubleUnsigned(WithoutSeparators(body, &buffer), negative, out value);
+		}
+		char8* copy = new char8[body.Length]* (?);
+		defer delete copy;
+		return ParseDoubleUnsigned(WithoutSeparators(body, copy), negative, out value);
 	}
 
 	/// corlib's fast_float on unsigned text, with `.` as the decimal point (inlined: no call layer between
@@ -396,10 +404,17 @@ internal static class DecimalParse
 
 	static bool ParseFloat32Separated(StringView text, out float value)
 	{
-		int capacity = Math.Max(text.Length, 1);
-		char8* buffer = capacity <= 256 ? scope:: char8[256]* : scope:: char8[capacity]*;
-		StringView body = Unsigned(text, buffer, capacity, let negative);
-		return ParseFloat32Unsigned(body, negative, out value);
+		StringView body = Unsigned(text, let negative);
+		if (!body.Contains('_'))
+			return ParseFloat32Unsigned(body, negative, out value);
+		if (body.Length <= StackCopyLength)
+		{
+			char8[StackCopyLength] buffer = ?;
+			return ParseFloat32Unsigned(WithoutSeparators(body, &buffer), negative, out value);
+		}
+		char8* copy = new char8[body.Length]* (?);
+		defer delete copy;
+		return ParseFloat32Unsigned(WithoutSeparators(body, copy), negative, out value);
 	}
 
 	static bool ParseFloat32Unsigned(StringView body, bool negative, out float value)
