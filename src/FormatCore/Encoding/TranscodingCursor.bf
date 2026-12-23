@@ -452,8 +452,9 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 			if (mDone)
 				break;
 			// Drop what the reader is done with, counting its lines first; never just after a CR (an LF
-			// may follow, and the two halves of a CRLF would count as two newlines)
-			int drop = from - mBase;
+			// may follow, and the two halves of a CRLF would count as two newlines), and never more than
+			// there is (a reader may ask for a position it stepped to past the window)
+			int drop = Math.Min(from - mBase, mValid);
 			if (drop > 0 && Buffer[drop - 1] == (uint8)'\r')
 				drop--;
 			if (drop > 0)

@@ -282,6 +282,53 @@ static class InputTests
 		Test.Assert(ioFailed && ioError.mKind == .IoError && ioError.mOffset == 20 && output == large.Substring(0, 20));
 	}
 
+	/// A reader that stepped past the window (it skipped two bytes and one was there) gets what the input
+	/// has at its position: the bytes it never saw are dropped as they arrive.
+	static void CheckFillPastTheWindow<TCursor>(ref TCursor cursor, StringView text) where TCursor : IInputCursor
+	{
+		char8* data = null;
+		int windowStart = 0;
+		int end = 0;
+		int pos = 0;
+		if (cursor.Begin(ref data, ref windowStart, ref end) case .Ok(let start))
+			pos = start;
+		while (true)
+		{
+			pos = end + 1;
+			if (!cursor.Fill(ref data, ref windowStart, ref end, pos, pos, 1))
+				break;
+			if (pos < end)
+				Test.Assert(data[pos] == text[pos] && windowStart <= pos);
+		}
+		Test.Assert(end == text.Length && !cursor.HasInputError);
+	}
+
+	[Test]
+	public static void Cursors_FillPastTheWindow()
+	{
+		let random = scope Random(11);
+		let text = scope String();
+		InputSettings settings = default;
+		settings.mStreamBufferBytes = 16;
+		for (int chunk in int[?](1, 3, 16, 64))
+		{
+			for (int length in 1...80)
+			{
+				text.Clear();
+				for (int i < length)
+					text.Append((char8)('a' + random.Next(26)));
+				let state = scope InputState();
+				let stream = scope ChunkStream(text, chunk);
+				var cursor = BufferedStreamCursor<PlainUtf8Text>(stream, state, settings);
+				CheckFillPastTheWindow(ref cursor, text);
+				let transcodingState = scope TranscodingState();
+				let transcoded = scope ChunkStream(text, chunk);
+				var transcoding = TranscodingStreamCursor<PlainUtf8Text, BomDetector>(transcoded, transcodingState, settings, default);
+				CheckFillPastTheWindow(ref transcoding, text);
+			}
+		}
+	}
+
 	/// Reads space-separated tokens, keeping each token's start in the window.
 	static bool ReadTokens(ref BufferedStreamCursor<PlainUtf8Text> cursor, List<String> tokens, out InputError error)
 	{
