@@ -46,7 +46,10 @@ which order; this file records the design as built. Each section names the sibli
 
 - `IInputCursor` is the window protocol of the three window cursors: `Begin`, `Fill(keep, pos,
   count)`, `TryGetInputError`, `HasInputError`, `Locate`, `IsWhole` (JsonBeef's; KDL and XML's
-  `LocatesOnlyForward` is `!IsWhole`), `TakeStarved` (push input; `[Inline]` false elsewhere).
+  `LocatesOnlyForward` is `!IsWhole`), `TakeStarved` (push input; `[Inline]` false elsewhere). `keep`
+  and `pos` may be past the window (a reader that skipped two bytes where one was left): the stream
+  cursors drop what they have and read on. A `Fill` that fails is the end of the input only when
+  `HasInputError` is false.
 - Cursors report `InputError` (kind `InputErrorKind`, message in a per-thread buffer, line, column,
   64-bit offset, length); each format maps the kind to its own and builds its own error.
 - `InputSettings` carries the cursor-level limits (MaxInputBytes, MaxTokenBytes, StreamBufferBytes),
@@ -117,7 +120,8 @@ which order; this file records the design as built. Each section names the sibli
   `TryParsePlain(token, PlainRules)` (TomlBeef's and KdlBeef's one-pass integer/float parse; leading
   zeros and `+` as rules that fold when inlined), `ParseDouble`/`ParseFloat32` (correctly rounded
   through corlib's parser via `[Friend]` with `.` pinned: **culture-independent**, TomlBeef's bug 2;
-  underscores stripped on the stack; binary32 parsed directly), `TryParseInt64`/`TryParseUInt64`,
+  underscores stripped into a copy, only when there are any, on the stack up to 256 bytes and on the
+  heap past that: a token is as long as the input allows; binary32 parsed directly), `TryParseInt64`/`TryParseUInt64`,
   `ClassifyInteger`, `TryParseRadix`. Grammar checks and messages stay in the readers; `ParseDouble`
   returns false for rejected text (JsonBeef's called FatalError).
 - `FloatBits`; `ShortestDouble` (shortest round-trip digits laid out by `FloatLayout`: `Native`,
