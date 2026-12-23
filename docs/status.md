@@ -1,7 +1,9 @@
 # FormatCore status
 
 Last reviewed: 2026-12-23 (an audit of the five format repositories; what it found and is not fixed yet
-is under Open items, A1-A6. 0.1.5: `DecimalParse` keeps long numbers off the stack, which crashed
+is under Open items, A1, A2 and A5. After 0.1.5, not released yet: enum cases with one name stop the
+build, files without a size are read to their end, linear radix conversion of big integers, less memory
+for UTF-16. 0.1.5: `DecimalParse` keeps long numbers off the stack, which crashed
 KdlBeef, TomlBeef and XmlBeef; the stream cursors never drop more than they have, where KdlBeef's
 recovery corrupted the heap. 0.1.4: `ValueSpec.NeedsDelete` covers format scalars that are classes, for
 YamlBeef's `YamlBinary` in Lists and Dictionaries. 0.1.3: `Bom.DetectFirstCharacter` and
@@ -11,13 +13,13 @@ YamlBeef's `YamlBinary` in Lists and Dictionaries. 0.1.3: `Bom.DetectFirstCharac
 
 | Check | Expected result |
 |-------|-----------------|
-| `beefbuild -test` (Debug checks) | FormatCore 74/74, FormatCore.Testing 5/5, ToyTests 7/7 |
+| `beefbuild -test` (Debug checks) | FormatCore 75/75, FormatCore.Testing 5/5, ToyTests 7/7 |
 | `beefbuild -test -config=TestRelease` (Release settings) | the same |
 | `bash ./test-leaks.sh` | PASS: no leaks detected |
-| `bash ./test-codegen.sh` | 13/13 fixtures as expected |
+| `bash ./test-codegen.sh` | 15/15 fixtures as expected |
 | `bash tests/registry/run.sh` | PASS (mixin-stage lookups see the user's project and its dependencies only) |
 | `bash tools/test-number-corpus.sh <JsonBeef>/tests/suites` | fxx 1,414,285 lines and RFC 8785 100,000 lines, 0 mismatches (JsonBeef's fetched suites) |
-| `bash ./win-test.sh` (Test and TestRelease under Proton) | the same counts as Linux, both configs |
+| `bash ./win-test.sh` (Test and TestRelease under Proton) | FormatCore 74/74 (`ReadShell_FilesWithoutASize` is for Linux), the others as on Linux, both configs |
 | `bash tools/sync.sh . --check` | PASS |
 | `experiments/*/run.sh`, `*/measure.sh`, `experiments/buildcost.sh`, `bash experiments/deps/setup.sh run` | The results in `docs/beef-sharing-experiments.md` (Q1-Q8), `architecture.md` §5 (tree-links) |
 
@@ -50,12 +52,9 @@ YamlBeef's `YamlBinary` in Lists and Dictionaries. 0.1.3: `Bom.DetectFirstCharac
 
 | ID | Item | Size |
 |----|------|------|
-| A1 | *Audit 2026-12-23, reproduced.* Enum cases with one name under the naming policy (`HttpPort`, `HTTPPort`) read back as the first, in every format: claim the case names in `EnumEmit` and stop the build, then use it in the four generators; an `[AllowDuplicates]` enum does not build | S |
+| A1 | *Audit 2026-12-23, reproduced.* Enum cases with one name under the naming policy (`HttpPort`, `HTTPPort`) read back as the first in KdlBeef, XmlBeef and JsonBeef (TomlBeef writes the cases as declared): `EnumEmit.CheckNames` stops the build (`Planner` calls it); call it in the three generators once a release has it. An `[AllowDuplicates]` enum does not build | S |
 | A2 | `ValueSpec.NeedsDelete` is false for struct objects, so Strings inside struct items leak when a read fails or replaces them: a recursive delete for them, then in the generators | M |
-| A3 | `ReadFileInto`/`ReadFileText` take a length of -1 (pipes, `/proc`, `/dev/stdin`) as empty (JsonBeef uses them) | S |
-| A4 | `BigDecimal`'s radix conversion is quadratic (200,000 hex digits 2.6 s) | S |
-| A5 | Smaller ones: `ByteHash`'s seed does not stop every prepared collision (65,536 keys in a few hundred hashes); a token of exactly MaxTokenBytes at the end of a stream is refused when the buffer is full; invalid UTF-8 split across a refill is reported as cut off by the end; UTF-16 input above about 358 MB aborts (3 bytes reserved per byte); `Swar.CountHighBits` relies on wrapping `*` under ArithmeticCheck | M |
-| A6 | Scripts that can pass wrongly: `test-leaks.sh` when LeakSanitizer does not load, `test-codegen.sh` with no fixture run, `instructions.sh` with a failing tester, `sync.sh --check` without an AGENTS.md. AGENTS.md of the siblings: a new FormatCore tag is picked up by deleting every `BeefSpace_Lock.toml` (tests/codegen and bench/compare/beef have their own) | S |
+| A5 | Smaller ones: `ByteHash`'s seed does not stop every prepared collision (65,536 keys in a few hundred hashes); a token of exactly MaxTokenBytes at the end of a stream is refused when the buffer is full; invalid UTF-8 split across a refill is reported as cut off by the end; UTF-16 input above about 716 MB does not fit a String (1.5 bytes reserved per byte); `BigDecimal`'s conversion to decimal digits is still quadratic in the number's length (the radix digits going in are linear) | M |
 | X | XmlBeef follow-ups: `ErrorPolicy` (XML's recovery progress rule differs), `RangeTable` (its ItemRange's capacity field is not in XmlNodeRecord), `InternTable` (XML state per name entry), the shared `Planner` (`migration.md` §9 "XmlBeef") | M |
 | J | JsonBeef follow-ups: canada's and floats' reads stay +0.03-0.16 instructions per byte over 7959c3f (shared number paths, layout); `KeptSource` and `Marks` unused there (`migration.md` §9 "JsonBeef") | S |
 | T | TomlBeef follow-ups: `ShortestDouble.Append` for the canonical float (20% more than corlib's text on float writes, inside the zmij call: find out why); the shared `Planner`/`ValueSpec` for its generator (nesting and `T?`, its O9); the window cursor for memory input (2-8% more, spread over the parser) | M |

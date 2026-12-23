@@ -122,6 +122,9 @@ if [ -f "$agents" ]; then
 		write_region "$agents"
 		echo "wrote the FormatCore:agents-common region of AGENTS.md (FormatCore $commit)"
 	fi
+else
+	echo "missing: AGENTS.md (with the FormatCore:agents-common region)"
+	[ $CHECK -eq 1 ] && drift=1
 fi
 
 if [ $CHECK -eq 1 ]; then
