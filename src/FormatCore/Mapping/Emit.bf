@@ -226,6 +226,29 @@ internal static class EnumEmit
 		}
 	}
 
+	/// @brief Stop the build when two of the enum's cases have one name under `naming` (`HttpPort` and
+	/// `HTTPPort` as `http_port`): the name reads back as the first, so the other would change silently.
+	/// @param prefix The format's error prefix (`[JsonObject]`).
+	/// @param ownerName The mapped type.
+	/// @param fieldName The field that holds the enum.
+	/// @param enumType The enum.
+	/// @param naming The case naming.
+	[Comptime]
+	public static void CheckNames(StringView prefix, StringView ownerName, StringView fieldName, Type enumType, NamingPolicy naming)
+	{
+		let cases = scope List<FieldInfo>();
+		Cases(enumType, cases);
+		for (int i < cases.Count)
+		{
+			let name = Naming.Apply(cases[i].Name, naming, .. scope .());
+			for (int j < i)
+			{
+				if (Naming.Apply(cases[j].Name, naming, .. scope .()) == name)
+					MappingError.Fail(prefix, ownerName, fieldName, scope $"the cases {cases[j].Name} and {cases[i].Name} of {enumType.GetFullName(.. scope .())} are both named \"{name}\": rename one, or use another naming");
+			}
+		}
+	}
+
 	/// @brief `switch (text) { case "name": target = .Case; ... default: <fail> }`.
 	/// @param code The source to append to.
 	/// @param indent The indentation.

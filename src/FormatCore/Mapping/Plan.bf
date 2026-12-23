@@ -474,7 +474,20 @@ internal static class Planner<TFormat> where TFormat : IMappingFormat
 		let why = scope String();
 		if (!TFormat.Allows(member, member.mSpec, why))
 			MappingError.Fail(TFormat.Prefix, plan.mOwnerName, field.Name, why);
+		CheckEnums(member.mSpec, plan.mOwnerName, field.Name, options.mNaming);
 		return member;
+	}
+
+	/// Every enum in a spec (values, and dictionary keys) has a name of its own for each case.
+	[Comptime]
+	static void CheckEnums(ValueSpec spec, StringView ownerName, StringView fieldName, NamingPolicy naming)
+	{
+		if (spec.mKind == .Enum && !spec.mEnumNumbers)
+			EnumEmit.CheckNames(TFormat.Prefix, ownerName, fieldName, spec.mType, naming);
+		if (spec.mKind == .Dictionary && spec.mKeyKind == .Enum)
+			EnumEmit.CheckNames(TFormat.Prefix, ownerName, fieldName, spec.mKeyType, naming);
+		if (spec.mItem != null)
+			CheckEnums(spec.mItem, ownerName, fieldName, naming);
 	}
 
 	/// @brief Names may be any text but control characters.

@@ -160,6 +160,33 @@ class Bad
 }
 #endif
 
+// FIXTURE EnumCaseCollision: [ToyObject] Fixtures.Bad.ports: the cases HttpPort and HTTPPort of Fixtures.Port are both named "http_port"
+#if FIXTURE_EnumCaseCollision
+enum Port { HttpPort, HTTPPort }
+
+[ToyObject(Naming = .SnakeCase)]
+class Bad
+{
+	public List<Port> ports;
+}
+#endif
+
+// FIXTURE OkEnumCasesAsDeclared: OK
+#if FIXTURE_OkEnumCasesAsDeclared
+enum Port { HttpPort, HTTPPort }
+
+[ToyObject]
+class Item
+{
+	public Dictionary<Port, Port> ports;
+}
+
+static class Use
+{
+	public static void Run() => Write<Item>.Run();
+}
+#endif
+
 // FIXTURE InheritanceCollision: the member "Shared" is mapped by both Fixtures.Base.Shared and Fixtures.Bad.other
 #if FIXTURE_InheritanceCollision
 [ToyObject]
