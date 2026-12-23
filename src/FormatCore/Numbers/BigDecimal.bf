@@ -11,7 +11,8 @@ internal static class BigDecimal
 	/// @brief Append the digits of an integer in radix 2, 8, 10 or 16 (no prefix, no sign; underscores
 	/// skipped) as decimal text, with `-` when `negative` and the value is not zero. Radix 10 is copied
 	/// in linear time (leading zeros dropped); the others convert through base-2^32 limbs, in time
-	/// quadratic in the length (200,000 hexadecimal digits: tenths of a second).
+	/// quadratic in the length (200,000 hexadecimal digits: about a second): a format that reads numbers
+	/// it does not trust limits their length.
 	/// @param output The string to append to.
 	/// @param digits The digits (valid in the radix).
 	/// @param radix 2, 8, 10 or 16.

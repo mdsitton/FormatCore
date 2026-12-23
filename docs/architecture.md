@@ -59,7 +59,9 @@ which order; this file records the design as built. Each section names the sibli
 - `BufferedStreamCursor<TText>` is KdlBeef's and JsonBeef's stream cursor merged: validates each
   refill up to `CompleteSequencesEnd` when the policy validates up front (KDL, XML, TOML), else
   delivers every byte (JSON); grows the buffer for a long construct; MaxTokenBytes is a hard limit on
-  the construct plus the reader's lookahead (`pos + count - min(keep, pos)`); never drops just after a
+  the construct plus the reader's lookahead (`pos + count - min(keep, pos)`), passed only when the byte
+  after it exists (it is read to know, so the buffer has a few bytes more than the limit); an ill-formed
+  sequence waits until all of it can be seen, to be the error memory gives; never drops just after a
   CR; JsonBeef's two line counters (dropped bytes, forward locating).
 - `LineCounter<TText>` is XmlBeef's SWAR counter, generic over the newline set: 16-byte skips while
   `MayHoldNewline` is zero, then a whole word's LF/CR at once when only ASCII newlines exist, else a
@@ -100,7 +102,9 @@ which order; this file records the design as built. Each section names the sibli
     range has room or ends the table, else the range moves to the end with doubled room; side tables
     follow through an `IItemMoves` struct).
   - `ByteHash`: word-at-a-time, overlapping loads, never past the end, **seeded per table**
-    (`NewSeed`: time, an address, an atomic counter, splitmix64). Unlike XmlNameTable's, 4-7 byte keys
+    (`NewSeed`: time, an address, an atomic counter, splitmix64). Each word's high half is folded down
+    before its multiply: without, a difference in the top bits stayed there under every seed, and keys
+    could be prepared to collide. Unlike XmlNameTable's, 4-7 byte keys
     put their two words side by side (`<< 32`): XmlNameTable's overlapping, ORed byte makes keys that
     differ in their first and last bytes equal under every seed (found here; XmlBeef's fix comes with
     its migration). `OpenIdIndex` (slots `hash << 32 | id`, at most half full, linear probe, keys read
@@ -168,7 +172,9 @@ which order; this file records the design as built. Each section names the sibli
   names follow the naming of the level that declares the field, JsonBeef's rule; `CheckNames`, which the
   Planner calls, stops the build when two cases get one name, since 0.1.6), `Ownership`
   (`ValueSpec.NeedsDelete`: Strings, containers, and objects, converter values and format scalars
-  that are classes, such as YamlBeef's `YamlBinary` since 0.1.4; TOML's date/times are structs).
+  that are classes, such as YamlBeef's `YamlBinary` since 0.1.4; TOML's date/times are structs; an
+  object struct whose format names its generated release method, `mRelease`: a struct has no destructor,
+  so that method deletes the Strings, containers and objects a read made in it).
 - `MappingDriver`: `ApplyToType` emits signatures and a `[Comptime]` entry method into the user's
   type; every body is `Compiler.Mixin(<entry>(part))`. `Registry` lookups (converters, subtypes) run
   there, so "current" is the user's project: they see it and its dependencies, whatever else depends
