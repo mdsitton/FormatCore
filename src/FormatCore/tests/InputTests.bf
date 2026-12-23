@@ -329,8 +329,10 @@ static class InputTests
 		}
 	}
 
-	/// Reads space-separated tokens, keeping each token's start in the window.
-	static bool ReadTokens(ref BufferedStreamCursor<PlainUtf8Text> cursor, List<String> tokens, out InputError error)
+	static bool IsGap(char8 c) => c == ' ' || c == '\r' || c == '\n';
+
+	/// Reads tokens separated by spaces and line breaks, keeping each token's start in the window.
+	static bool ReadTokens<TCursor>(ref TCursor cursor, List<String> tokens, out InputError error) where TCursor : IInputCursor
 	{
 		char8* data = null;
 		int windowStart = 0;
@@ -348,12 +350,12 @@ static class InputTests
 		while (true)
 		{
 			// Skip spaces (nothing kept)
-			while ((pos < end || cursor.Fill(ref data, ref windowStart, ref end, pos, pos, 1)) && data[pos] == ' ')
+			while ((pos < end || cursor.Fill(ref data, ref windowStart, ref end, pos, pos, 1)) && IsGap(data[pos]))
 				pos++;
 			if (pos >= end)
 				break;
 			int tokenStart = pos;
-			while ((pos < end || cursor.Fill(ref data, ref windowStart, ref end, tokenStart, pos, 1)) && data[pos] != ' ')
+			while ((pos < end || cursor.Fill(ref data, ref windowStart, ref end, tokenStart, pos, 1)) && !IsGap(data[pos]))
 				pos++;
 			if (cursor.HasInputError && pos >= end)
 				break;
@@ -403,6 +405,108 @@ static class InputTests
 		var growing = BufferedStreamCursor<PlainUtf8Text>(longStream, state, settings);
 		Test.Assert(ReadTokens(ref growing, tokens, ?));
 		Test.Assert(tokens.Count == 2 && tokens[0].Length == 1000 && tokens[1] == "end");
+	}
+
+	/// A token of the limit is within it at the end of the input, and one byte less with the byte after it
+	/// (whatever came before: a CR stays in the buffer for the LF that may follow), however the stream
+	/// hands the bytes out and whatever the buffer's size; one byte more is not.
+	[Test]
+	public static void Cursors_TokensOfTheLimitExactly()
+	{
+		let state = scope InputState();
+		let transcoding = scope TranscodingState();
+		let tokens = scope List<String>();
+		defer { ClearAndDeleteItems!(tokens); }
+		bool Fits(StringView input, int chunk, InputSettings settings, bool transcode)
+		{
+			ClearAndDeleteItems!(tokens);
+			let stream = scope ChunkStream(input, chunk);
+			if (!transcode)
+			{
+				var cursor = BufferedStreamCursor<PlainUtf8Text>(stream, state, settings);
+				return ReadTokens(ref cursor, tokens, ?);
+			}
+			var cursor = TranscodingStreamCursor<PlainUtf8Text, BomDetector>(stream, transcoding, settings, default);
+			return ReadTokens(ref cursor, tokens, ?);
+		}
+		for (int limit in int[?](3, 15, 16, 17, 31, 32, 33, 100))
+		{
+			InputSettings settings = default;
+			settings.mMaxTokenBytes = limit;
+			for (int buffer in int[?](0, 16, 40))
+			{
+				settings.mStreamBufferBytes = buffer;
+				for (int chunk in int[?](1, 3, 7, 1000))
+				{
+					for (let before in StringView[?]("", "a ", "a\r", "a\r\n", "a b c d e f g h i j k l m n o p q r s t u\r"))
+					{
+						for (bool transcode in bool[](false, true))
+						{
+							let what = scope $"limit {limit}, buffer {buffer}, chunk {chunk}, after {before.Length} bytes, transcode {transcode}";
+							let token = scope String('x', limit);
+							Test.Assert(Fits(scope $"{before}{token}", chunk, settings, transcode) && tokens.Back == token, what);
+							token.RemoveFromEnd(1);
+							for (let after in StringView[?](" ", "\n", "\r", "\r\ny", " y"))
+								Test.Assert(Fits(scope $"{before}{token}{after}", chunk, settings, transcode) && tokens[tokens.Count - (after.EndsWith('y') ? 2 : 1)] == token, what);
+							// (Also when its last character is cut by the buffer's end)
+							if (limit >= 4)
+							{
+								token.RemoveFromEnd(2);
+								token.Append("é");
+								Test.Assert(Fits(scope $"{before}{token} ", chunk, settings, transcode) && tokens.Back == token, what);
+							}
+							token.Set(scope String('x', limit + 1));
+							Test.Assert(!Fits(scope $"{before}{token}", chunk, settings, transcode), what);
+							Test.Assert(!Fits(scope $"{before}{token} y", chunk, settings, transcode), what);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/// Ill-formed UTF-8 is the same error from a stream as from memory (its message and length too), wherever
+	/// the reads split it.
+	[Test]
+	public static void Cursors_InvalidUtf8SplitAnywhere()
+	{
+		StringView[?] endings = .("\xE2\x82\xC3\xA9 more", "\xF0\x9F\xC3\xA9 more", "\xF0\x9F\x98\xC3\xA9", "\xE2\x82", "\xF0\x9F\x98", "\xC3( more", "\xE2(", "\xED\xA0\x80 more", "\xFF", "\x80 more", "\xF0\x9F\xC3");
+		let state = scope InputState();
+		let text = scope String();
+		char8* data = null;
+		int windowStart = 0;
+		int end = 0;
+		for (let ending in endings)
+		{
+			for (int padding in 0...36)
+			{
+				text.Clear();
+				text.Append('a', padding);
+				text.Append(ending);
+				InputSettings settings = default;
+				var memory = ByteCursor<PlainUtf8Text>(text, settings);
+				Test.Assert(memory.Begin(ref data, ref windowStart, ref end) case .Err(let error));
+				let expected = scope $"{error.mKind} {error.mMessage} {error.mLine}:{error.mColumn} {error.mOffset}+{error.mLength}";
+				settings.mStreamBufferBytes = 16;
+				for (int chunk in 1...6)
+				{
+					let stream = scope ChunkStream(text, chunk);
+					var cursor = BufferedStreamCursor<PlainUtf8Text>(stream, state, settings);
+					InputError streamError = default;
+					if (cursor.Begin(ref data, ref windowStart, ref end) case .Err(let beginError))
+						streamError = beginError;
+					else
+					{
+						int pos = 0;
+						while (pos < end || cursor.Fill(ref data, ref windowStart, ref end, pos, pos, 1))
+							pos++;
+						Test.Assert(cursor.TryGetInputError(out streamError));
+					}
+					let got = scope $"{streamError.mKind} {streamError.mMessage} {streamError.mLine}:{streamError.mColumn} {streamError.mOffset}+{streamError.mLength}";
+					Test.Assert(got == expected, scope $"after {padding} bytes, {chunk} at a time: `{got}`, from memory `{expected}`");
+				}
+			}
+		}
 	}
 
 	[Test]

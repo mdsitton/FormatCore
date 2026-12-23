@@ -83,6 +83,9 @@ internal struct BufferedStreamCursor<TText> : IInputCursor where TText : ITextPo
 		state.mBuffer.Count = mCapacity;
 	}
 
+	/// The room a buffer has beyond MaxTokenBytes.
+	const int cSlack = 8;
+
 	[Inline]
 	char8* Buffer => (char8*)mState.mBuffer.Ptr;
 
@@ -125,16 +128,11 @@ internal struct BufferedStreamCursor<TText> : IInputCursor where TText : ITextPo
 		int from = Math.Min(keep, pos);
 		int maxToken = mSettings.mMaxTokenBytes;
 		// The reader would hold the construct from `from` through what it looks at at once: that is what
-		// MaxTokenBytes bounds, whatever the buffer's size. Only when those bytes exist (in the buffer,
-		// or maybe still in the stream): at the end of the input a construct that fills the limit
-		// exactly is within it.
-		if (maxToken > 0 && pos + count - from > maxToken && (pos + count <= mBase + mValid || !mDone))
-		{
-			SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", from + maxToken);
-			SetWindow(ref data, ref windowStart, ref end, from);
-			return false;
-		}
-		while (mBase + mValid < pos + count && !mDone)
+		// MaxTokenBytes bounds, whatever the buffer's size. Only when the byte past the limit exists, which
+		// is read to know: at the end of the input a construct that fills the limit exactly is within it.
+		bool pastLimit = maxToken > 0 && pos + count - from > maxToken;
+		int need = pastLimit ? from + maxToken + 1 : pos + count;
+		while (mBase + mValid < need && !mDone)
 		{
 			// Drop what the reader is done with, counting its lines first; never just after a CR (an LF
 			// may follow, and the two halves of a CRLF would count as two newlines), and never more than
@@ -166,21 +164,22 @@ internal struct BufferedStreamCursor<TText> : IInputCursor where TText : ITextPo
 			}
 			if (mRaw == mCapacity)
 			{
-				// One construct fills the buffer: grow it, never past MaxTokenBytes. A full buffer of that
-				// size still short of `pos + count` means the construct is longer than the limit.
-				if (maxToken > 0 && mRaw >= maxToken)
-				{
-					SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", mBase + mRaw);
-					break;
-				}
+				// One construct fills the buffer: grow it, no further than MaxTokenBytes needs (with the CR
+				// kept before it, the byte past it, and a code point not whole yet)
 				int grown = mCapacity * 2;
 				if (maxToken > 0)
-					grown = Math.Min(grown, maxToken);
+					grown = Math.Max(Math.Min(grown, maxToken + cSlack), mCapacity + cSlack);
 				mCapacity = grown;
 				mState.mBuffer.Count = grown;
 			}
 			ReadMore();
 			Validate();
+		}
+		if (pastLimit && !mState.mHasError && mBase + mValid >= need)
+		{
+			SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", from + maxToken);
+			SetWindow(ref data, ref windowStart, ref end, from);
+			return false;
 		}
 		SetWindow(ref data, ref windowStart, ref end, from);
 		return end > oldEnd;
@@ -237,10 +236,19 @@ internal struct BufferedStreamCursor<TText> : IInputCursor where TText : ITextPo
 		if (TText.ValidatesUpFront)
 		{
 			let message = scope String();
-			int bad = Utf8.FindInvalid<TText>(text, from, to, message, let kind, let length);
+			int bad = Utf8.FindInvalid<TText>(text, from, to, message, var kind, var length);
 			if (bad >= 0)
 			{
 				mValid = bad - mBase;
+				// What makes it ill-formed may lie past what was read (`E2 82`, then a lead byte): the error
+				// waits for the four bytes a sequence can have, to be the one memory gives
+				if (!mDone && bad + 4 > mBase + mRaw)
+					return;
+				if (mBase + mRaw > to)
+				{
+					message.Clear();
+					bad = Utf8.FindInvalid<TText>(text, bad, mBase + mRaw, message, out kind, out length);
+				}
 				SetError(kind, message, bad, length);
 				return;
 			}

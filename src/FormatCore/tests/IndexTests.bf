@@ -108,6 +108,44 @@ static class IndexTests
 		}
 	}
 
+	/// Keys prepared to collide whatever the seed: a difference in a word's top bits, which a multiply
+	/// keeps in the top bits, and the one in the next word that would cancel it.
+	[Test]
+	public static void ByteHash_NoPreparedCollisions()
+	{
+		let hashes = scope HashSet<uint32>();
+		uint8[96] key = ?;
+		for (int seeds < 4)
+		{
+			uint64 seed = ByteHash.NewSeed();
+			hashes.Clear();
+			for (int bits < 4096)
+			{
+				for (int i < 96)
+					key[i] = 0x31;
+				for (int block < 6)
+				{
+					// Each pair of words one of four ways: unchanged, or with bit 62 (and what it leaves)
+					int choice = (bits >> (block * 2)) & 3;
+					if ((choice & 1) != 0)
+					{
+						key[block * 16 + 7] ^= 0x40;
+						key[block * 16 + 8 + 7] ^= 0x40;
+						key[block * 16 + 8 + 4] ^= 0x02;
+					}
+					if ((choice & 2) != 0)
+					{
+						key[block * 16 + 7] ^= 0x20;
+						key[block * 16 + 8 + 7] ^= 0x20;
+						key[block * 16 + 8 + 4] ^= 0x01;
+					}
+				}
+				hashes.Add(ByteHash.Hash((char8*)&key, 96, seed));
+			}
+			Test.Assert(hashes.Count > 4080, scope $"{hashes.Count} of 4096");
+		}
+	}
+
 	[Test]
 	public static void OpenIdIndex_FindsUnderForcedCollisions()
 	{

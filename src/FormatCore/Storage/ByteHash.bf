@@ -46,10 +46,12 @@ internal static class ByteHash
 		return seed == 0 ? 1 : seed;
 	}
 
+	/// The high half is folded down first: a multiply moves bits up only, so a difference in a word's top
+	/// bits stayed there, whatever the seed, and the next word could cancel it (keys prepared to collide).
 	[Inline]
 	static uint64 Mix(uint64 x)
 	{
-		uint64 m = x &* 0x9E3779B97F4A7C15UL;
+		uint64 m = (x ^ (x >> 32)) &* 0x9E3779B97F4A7C15UL;
 		return m ^ (m >> 29);
 	}
 

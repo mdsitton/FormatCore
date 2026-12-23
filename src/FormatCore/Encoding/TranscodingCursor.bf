@@ -197,6 +197,9 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 		state.mBuffer.Count = settings.StreamBufferSize;
 	}
 
+	/// The room a buffer has beyond MaxTokenBytes.
+	const int cSlack = 12;
+
 	[Inline]
 	uint8* Buffer => mState.mBuffer.Ptr;
 
@@ -438,15 +441,11 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 		int oldEnd = end;
 		int from = Math.Min(keep, pos);
 		int maxToken = mSettings.mMaxTokenBytes;
-		// The construct from `from` through what the reader looks at is what MaxTokenBytes bounds, when
-		// those bytes exist (in the buffer, or maybe still in the stream)
-		if (maxToken > 0 && pos + count - from > maxToken && (pos + count <= mBase + mValid || !mDone))
-		{
-			SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", from + maxToken);
-			SetWindow(ref data, ref windowStart, ref end, from);
-			return false;
-		}
-		while (mBase + mValid < pos + count)
+		// The construct from `from` through what the reader looks at is what MaxTokenBytes bounds, when the
+		// byte past the limit exists, which is read to know (as BufferedStreamCursor.Fill)
+		bool pastLimit = maxToken > 0 && pos + count - from > maxToken;
+		int need = pastLimit ? from + maxToken + 1 : pos + count;
+		while (mBase + mValid < need)
 		{
 			// Nothing more will come (the end, or an error: the window stops at the error)
 			if (mDone)
@@ -481,19 +480,22 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 			}
 			if (mState.mBuffer.Count - mFilled < 4)
 			{
-				// One construct fills the buffer: grow it, never past MaxTokenBytes (and room for a code point)
-				if (maxToken > 0 && mFilled >= maxToken)
-				{
-					SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", mBase + mFilled);
-					break;
-				}
-				int grown = mState.mBuffer.Count * 2;
+				// One construct fills the buffer: grow it, no further than MaxTokenBytes needs (with the CR
+				// kept before it, the byte past it, a code point not whole yet and room for the next one)
+				int size = mState.mBuffer.Count;
+				int grown = size * 2;
 				if (maxToken > 0)
-					grown = Math.Min(grown, maxToken + 4);
+					grown = Math.Max(Math.Min(grown, maxToken + cSlack), size + cSlack);
 				mState.mBuffer.Count = grown;
 			}
 			ReadMore();
 			Validate();
+		}
+		if (pastLimit && !mState.mHasError && mBase + mValid >= need)
+		{
+			SetError(.ResourceLimitExceeded, scope $"A token is longer than MaxTokenBytes ({maxToken})", from + maxToken);
+			SetWindow(ref data, ref windowStart, ref end, from);
+			return false;
 		}
 		SetWindow(ref data, ref windowStart, ref end, from);
 		return end > oldEnd;
@@ -526,10 +528,18 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 		if (TText.ValidatesUpFront)
 		{
 			let message = scope String();
-			int bad = Utf8.FindInvalid<TText>(text, from, to, message, let kind, let length);
+			int bad = Utf8.FindInvalid<TText>(text, from, to, message, var kind, var length);
 			if (bad >= 0)
 			{
 				mValid = bad - mBase;
+				// (The error waits for the four bytes a sequence can have: see BufferedStreamCursor.Validate)
+				if (!mDone && bad + 4 > mBase + mFilled)
+					return;
+				if (mBase + mFilled > to)
+				{
+					message.Clear();
+					bad = Utf8.FindInvalid<TText>(text, bad, mBase + mFilled, message, out kind, out length);
+				}
 				SetError(kind, message, bad, length);
 				return;
 			}
