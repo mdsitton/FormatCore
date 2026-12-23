@@ -302,7 +302,7 @@ internal struct TranscodingStreamCursor<TText, TDetect> : IInputCursor where TTe
 	{
 		let text = mState.mWhole;
 		int length = mState.mRaw.Count - mRawStart;
-		int capacity = length * mDecoder.MaxExpansion + 8;
+		int capacity = mDecoder.MaxOutput(length);
 		text.Clear();
 		uint8* dst = (uint8*)text.PrepareBuffer(capacity);
 		var decoder = mDecoder;

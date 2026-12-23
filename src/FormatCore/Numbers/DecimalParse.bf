@@ -95,7 +95,7 @@ internal static class DecimalParse
 		1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22);
 
 	[Inline]
-	static bool IsDigit(char8 c) => (uint8)c - (uint8)'0' <= 9;
+	static bool IsDigit(char8 c) => (uint8)c &- (uint8)'0' <= 9;
 
 	/// @brief Clinger's fast path: ±mantissa × 10^exponent when that is exact, so one IEEE multiply or
 	/// divide rounds correctly: the mantissa at most 2^53 and the power an exact double (|exponent| ≤ 22),
@@ -160,7 +160,7 @@ internal static class DecimalParse
 		int64 result = 0;
 		for (int i = pos; i < length; i++)
 		{
-			uint8 digit = (uint8)ptr[i] - (uint8)'0';
+			uint8 digit = (uint8)ptr[i] &- (uint8)'0';
 			if (digit > 9)
 				return false;
 			result = result * 10 + digit;
@@ -204,7 +204,7 @@ internal static class DecimalParse
 		// At most 19 digits (an exact mantissa): the cap is part of the loop's bound, one test per digit
 		int intLimit = Math.Min(length, intStart + 19);
 		while (pos < intLimit && IsDigit(ptr[pos]))
-			mantissa = mantissa * 10 + ((uint8)ptr[pos++] - (uint8)'0');
+			mantissa = mantissa &* 10 &+ ((uint8)ptr[pos++] - (uint8)'0');
 		int intDigits = pos - intStart;
 		if (intDigits == 0)
 			return false;
@@ -224,7 +224,7 @@ internal static class DecimalParse
 			int fracStart = pos;
 			int fracLimit = Math.Min(length, fracStart + 19 - intDigits);
 			while (pos < fracLimit && IsDigit(ptr[pos]))
-				mantissa = mantissa * 10 + ((uint8)ptr[pos++] - (uint8)'0');
+				mantissa = mantissa &* 10 &+ ((uint8)ptr[pos++] - (uint8)'0');
 			if (pos == fracStart)
 				return false;
 			exponent = -(pos - fracStart);
@@ -264,7 +264,7 @@ internal static class DecimalParse
 		int digits = 0;
 		while (pos < length && IsDigit(ptr[pos]))
 		{
-			mantissa = mantissa * 10 + ((uint8)ptr[pos++] - (uint8)'0');
+			mantissa = mantissa &* 10 &+ ((uint8)ptr[pos++] - (uint8)'0');
 			digits++;
 		}
 		if (digits == 0 || digits > 19)
@@ -276,7 +276,7 @@ internal static class DecimalParse
 			int fracStart = pos;
 			while (pos < length && IsDigit(ptr[pos]) && digits < 19)
 			{
-				mantissa = mantissa * 10 + ((uint8)ptr[pos++] - (uint8)'0');
+				mantissa = mantissa &* 10 &+ ((uint8)ptr[pos++] - (uint8)'0');
 				digits++;
 			}
 			if (pos < length && IsDigit(ptr[pos]))
@@ -452,7 +452,7 @@ internal static class DecimalParse
 		}
 		for (int i = pos; i < text.Length; i++)
 		{
-			uint8 digit = (uint8)text[i] - (uint8)'0';
+			uint8 digit = (uint8)text[i] &- (uint8)'0';
 			if (digit > 9)
 				return false;
 			// 19 digits always fit; the 20th may overflow
@@ -477,7 +477,7 @@ internal static class DecimalParse
 			char8 c = text[i];
 			if (c == '_')
 				continue;
-			uint8 digit = (uint8)c - (uint8)'0';
+			uint8 digit = (uint8)c &- (uint8)'0';
 			if (digit > 9)
 				return false;
 			if (significant >= 19 && (magnitude > 1844674407370955161UL || (magnitude == 1844674407370955161UL && digit > 5)))

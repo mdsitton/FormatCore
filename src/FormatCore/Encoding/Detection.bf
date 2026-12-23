@@ -268,7 +268,7 @@ internal static class Transcoding
 		// Transcode it all at once, into a buffer sized for the worst case
 		var decoder = Decoder(detection.mEncoding);
 		int length = input.Length - detection.mSkip;
-		int capacity = length * decoder.MaxExpansion + 8;
+		int capacity = decoder.MaxOutput(length);
 		buffer.Clear();
 		uint8* dst = (uint8*)buffer.PrepareBuffer(capacity);
 		bool ok = decoder.Decode((uint8*)input.Ptr + detection.mSkip, length, true, dst, capacity, let consumed, let produced, let error);

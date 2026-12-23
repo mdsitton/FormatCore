@@ -398,6 +398,33 @@ static class NumbersTests
 			BigDecimal.AppendRadixAsDecimal(actual, digits, radix, false);
 			Test.Assert(actual == expected, digits);
 		}
+		// Long ones: the same value in the three radixes, at every alignment of its digits to a limb
+		let hex = scope String();
+		let octal = scope String();
+		let binary = scope String();
+		for (int length in 300...340)
+		{
+			binary.Clear();
+			for (int i < length * 12)
+				binary.Append(random.Next(2) == 0 ? '0' : '1');
+			hex.Clear();
+			octal.Clear();
+			for (int i = 0; i < binary.Length; i += 4)
+				hex.Append("0123456789abcdef"[(binary[i] - '0') * 8 + (binary[i + 1] - '0') * 4 + (binary[i + 2] - '0') * 2 + (binary[i + 3] - '0')]);
+			for (int i = 0; i < binary.Length; i += 3)
+				octal.Append((char8)('0' + (binary[i] - '0') * 4 + (binary[i + 1] - '0') * 2 + (binary[i + 2] - '0')));
+			expected.Clear();
+			NaiveRadixToDecimal(hex, 16, expected);
+			void Check(StringView text, uint32 radix)
+			{
+				actual.Clear();
+				BigDecimal.AppendRadixAsDecimal(actual, text, radix, false);
+				Test.Assert(actual == expected);
+			}
+			Check(hex, 16);
+			Check(octal, 8);
+			Check(binary, 2);
+		}
 		actual.Clear();
 		BigDecimal.AppendRadixAsDecimal(actual, "0_0", 16, true);
 		actual.Append(' ');

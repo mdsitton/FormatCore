@@ -10,7 +10,8 @@ internal static class BigDecimal
 {
 	/// @brief Append the digits of an integer in radix 2, 8, 10 or 16 (no prefix, no sign; underscores
 	/// skipped) as decimal text, with `-` when `negative` and the value is not zero. Radix 10 is copied
-	/// in linear time (leading zeros dropped); the others convert through base-2^32 limbs.
+	/// in linear time (leading zeros dropped); the others convert through base-2^32 limbs, in time
+	/// quadratic in the length (200,000 hexadecimal digits: tenths of a second).
 	/// @param output The string to append to.
 	/// @param digits The digits (valid in the radix).
 	/// @param radix 2, 8, 10 or 16.
@@ -37,22 +38,27 @@ internal static class BigDecimal
 			}
 			return;
 		}
-		// Little-endian base-2^32 limbs: multiply-add each digit, then divide by 10^9 repeatedly
+		// Little-endian base-2^32 limbs, the digits' bits packed from the last one up; then divided by 10^9
+		// repeatedly (which takes time quadratic in the length: a format limits how long a number may be)
 		let limbs = scope List<uint32>();
-		for (; i < n; i++)
+		int digitBits = radix == 16 ? 4 : radix == 8 ? 3 : 1;
+		uint64 pending = 0;
+		int pendingBits = 0;
+		for (int k = n - 1; k >= 0; k--)
 		{
-			if (digits[i] == '_')
+			if (digits[k] == '_')
 				continue;
-			uint64 carry = Hex.DigitValue(digits[i]);
-			for (int k < limbs.Count)
+			pending |= (uint64)Hex.DigitValue(digits[k]) << pendingBits;
+			pendingBits += digitBits;
+			if (pendingBits >= 32)
 			{
-				uint64 product = (uint64)limbs[k] * radix + carry;
-				limbs[k] = (uint32)product;
-				carry = product >> 32;
+				limbs.Add((uint32)pending);
+				pending >>= 32;
+				pendingBits -= 32;
 			}
-			if (carry != 0)
-				limbs.Add((uint32)carry);
 		}
+		if (pending != 0)
+			limbs.Add((uint32)pending);
 		while (!limbs.IsEmpty && limbs.Back == 0)
 			limbs.PopBack();
 		if (limbs.IsEmpty)

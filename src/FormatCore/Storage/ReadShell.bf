@@ -61,7 +61,8 @@ internal static class ReadShell
 	}
 
 	/// @brief Read a whole file straight into `arena` (JsonBeef's ReadFile: the document's only copy).
-	/// The file's size at opening is what is read; a file that is shorter by then is an I/O error.
+	/// The file's size at opening is what is read; a file that is shorter by then is an I/O error. One
+	/// without a size (a pipe, /dev/stdin, /proc) is read to its end.
 	/// @param path The file's path.
 	/// @param maxInputBytes The budget (0: no limit).
 	/// @param arena Where the bytes go.
@@ -74,8 +75,15 @@ internal static class ReadShell
 		int64 length = file.Length;
 		if (maxInputBytes > 0 && length > maxInputBytes)
 			return .Err(TooLarge(length, maxInputBytes));
-		if (length == 0)
-			return StringView(arena.Alloc(0), 0);
+		if (length <= 0)
+		{
+			// An empty file, or one without a size (a pipe, a terminal, /proc): read to its end
+			let read = scope List<uint8>();
+			Try!(ReadStreamBytes(file, maxInputBytes, read, 4096));
+			char8* copy = arena.Alloc(read.Count);
+			Internal.MemCpy(copy, read.Ptr, read.Count);
+			return StringView(copy, read.Count);
+		}
 		char8* bytes = arena.Alloc((int)length);
 		int filled = 0;
 		while (filled < length)
@@ -107,6 +115,14 @@ internal static class ReadShell
 		int64 length = file.Length;
 		if (maxInputBytes > 0 && length > maxInputBytes)
 			return .Err(TooLarge(length, maxInputBytes));
+		if (length <= 0)
+		{
+			// (As in ReadFileInto)
+			let read = scope List<uint8>();
+			Try!(ReadStreamBytes(file, maxInputBytes, read, 4096));
+			text.Append((char8*)read.Ptr, read.Count);
+			return .Ok;
+		}
 		int start = text.Length;
 		char8* bytes = text.PrepareBuffer((int)length);
 		int filled = 0;

@@ -140,6 +140,22 @@ static class DocumentStorageTests
 		Test.Assert(ReadShell.ReadFileInto(empty, 0, arena) case .Ok(let nothing) && nothing.IsEmpty);
 	}
 
+#if BF_PLATFORM_LINUX
+	/// A file that has no size (0 for /proc, -1 for a pipe) is read to its end, not taken as empty.
+	[Test]
+	public static void ReadShell_FilesWithoutASize()
+	{
+		let arena = scope TextArena();
+		char8* before = arena.Alloc(4);
+		Test.Assert(ReadShell.ReadFileInto("/proc/self/status", 0, arena) case .Ok(let status));
+		Test.Assert(status.StartsWith("Name:") && status.Contains("Threads:") && status.Ptr >= before + 4);
+		Test.Assert(ReadShell.ReadFileInto("/proc/self/status", 10, arena) case .Err(let limit) && limit.mKind == .ResourceLimitExceeded);
+		let text = scope String("prefix:");
+		Test.Assert(ReadShell.ReadFileText("/proc/self/status", 0, text) case .Ok);
+		Test.Assert(text.StartsWith("prefix:Name:") && text.Contains("Threads:"));
+	}
+#endif
+
 	[Test]
 	public static void ReadShell_StreamsWithinTheBudget()
 	{

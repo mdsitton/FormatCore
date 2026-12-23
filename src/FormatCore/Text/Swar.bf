@@ -84,7 +84,7 @@ internal static class Swar
 	[Inline]
 	public static uint64 BytesBelow0E(uint64 word)
 	{
-		return (word - 0x0E0E0E0E0E0E0E0EUL) & ~word & High;
+		return (word &- 0x0E0E0E0E0E0E0E0EUL) & ~word & High;
 	}
 
 	/// @brief The high bit of each byte of `word` that is not a space, tab, LF or CR.
@@ -111,7 +111,7 @@ internal static class Swar
 	[Inline]
 	public static bool AllDigits(uint64 word)
 	{
-		return ((word & 0xF0F0F0F0F0F0F0F0UL) | (((word + 0x0606060606060606UL) & 0xF0F0F0F0F0F0F0F0UL) >> 4)) == 0x3333333333333333UL;
+		return ((word & 0xF0F0F0F0F0F0F0F0UL) | (((word &+ 0x0606060606060606UL) & 0xF0F0F0F0F0F0F0F0UL) >> 4)) == 0x3333333333333333UL;
 	}
 
 	/// @brief The value of 8 ASCII digits loaded little-endian (the first digit in the lowest byte):
@@ -121,10 +121,10 @@ internal static class Swar
 	[Inline]
 	public static uint64 ParseEightDigits(uint64 word)
 	{
-		uint64 value = word - 0x3030303030303030UL;
-		value = (value * 10) + (value >> 8);
-		value = (((value & 0x000000FF000000FFUL) * (100 + (1000000UL << 32))) +
-			(((value >> 16) & 0x000000FF000000FFUL) * (1 + (10000UL << 32)))) >> 32;
+		uint64 value = word &- 0x3030303030303030UL;
+		value = (value &* 10) &+ (value >> 8);
+		value = (((value & 0x000000FF000000FFUL) &* (100 + (1000000UL << 32))) &+
+			(((value >> 16) & 0x000000FF000000FFUL) &* (1 + (10000UL << 32)))) >> 32;
 		return value & 0xFFFFFFFFUL;
 	}
 
@@ -134,7 +134,8 @@ internal static class Swar
 	[Inline]
 	public static int CountHighBits(uint64 mask)
 	{
-		return (int)(((mask >> 7) * Ones) >> 56);
+		// (Wrapping, as everywhere here: a workspace may build with ArithmeticCheck)
+		return (int)(((mask >> 7) &* Ones) >> 56);
 	}
 
 	/// @brief The index (0-7) of the lowest byte whose high bit is set in `mask`, which must be nonzero
@@ -144,7 +145,7 @@ internal static class Swar
 	[Inline]
 	public static int FirstByte(uint64 mask)
 	{
-		return CountHighBits(((mask & (~mask + 1)) - 1) & High);
+		return CountHighBits(((mask & (~mask &+ 1)) &- 1) & High);
 	}
 
 	/// @brief Whether `a[0 ..< length]` equals `b[0 ..< length]`: word compares (overlapping at the

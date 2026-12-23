@@ -24,18 +24,19 @@ internal struct Decoder
 	/// @brief The encoding.
 	public TextEncoding Encoding => mEncoding;
 
-	/// @brief The most UTF-8 bytes one input byte can become (a worst-case output size is
-	/// `length * MaxExpansion + 8`).
-	public int MaxExpansion
+	/// @brief A worst-case output size: the most UTF-8 bytes `length` input bytes can become, with the
+	/// room Decode wants for a last code point.
+	/// @param length The number of input bytes.
+	/// @return The number of bytes.
+	public int MaxOutput(int length)
 	{
-		get
+		switch (mEncoding)
 		{
-			switch (mEncoding)
-			{
-			case .Utf8, .Ascii, .Utf32LE, .Utf32BE, .Custom: return 1;
-			case .Latin1: return 2;
-			default: return 3;
-			}
+		case .Utf8, .Ascii, .Utf32LE, .Utf32BE, .Custom: return length + 8;
+		// A unit of two bytes becomes up to three (a surrogate pair of four, four)
+		case .Utf16LE, .Utf16BE: return length + length / 2 + 8;
+		case .Latin1: return length * 2 + 8;
+		default: return length * 3 + 8;
 		}
 	}
 
