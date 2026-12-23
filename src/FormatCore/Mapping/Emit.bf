@@ -213,6 +213,25 @@ internal static class EnumEmit
 		}
 	}
 
+	/// @brief Whether an earlier case has `field`'s value (`[AllowDuplicates]`): a `switch` over the enum's
+	/// value lists only the first of them, whose name is the one written. (Both names are read.)
+	/// @param enumType The enum.
+	/// @param field One of its cases.
+	/// @return Whether it repeats one.
+	public static bool RepeatsAValue(Type enumType, FieldInfo field)
+	{
+		for (let other in enumType.GetFields())
+		{
+			if (!other.IsEnumCase)
+				continue;
+			if (other.Name == field.Name)
+				return false;
+			if (other.[Friend]mFieldData.[Friend]mData == field.[Friend]mFieldData.[Friend]mData)
+				return true;
+		}
+		return false;
+	}
+
 	/// @brief The cases' names under `naming`, separated by ", " (for messages).
 	public static void CaseList(Type enumType, NamingPolicy naming, String list)
 	{
@@ -284,7 +303,7 @@ internal static class EnumEmit
 		code.AppendF("{}switch ({})\n{}{{\n", indent, valueExpr, indent);
 		for (let field in enumType.GetFields())
 		{
-			if (!field.IsEnumCase)
+			if (!field.IsEnumCase || RepeatsAValue(enumType, field))
 				continue;
 			let literal = scope String();
 			Literal.Append(literal, Naming.Apply(field.Name, naming, .. scope .()));
@@ -321,25 +340,60 @@ internal static class Ownership
 		code.AppendF("((_alloc != null) ? new:_alloc {0}({1}) : new {0}({1}))", typeName, args);
 	}
 
-	/// @brief Delete `expr` (when owned: no allocator, not null) and what it owns.
+	/// @brief The condition for `expr` to hold a value: a `T?` has one, a class is not null; none (an empty
+	/// text) for a struct.
+	static void HasValueExpr(ValueSpec spec, StringView expr, String condition)
+	{
+		if (spec.mKind == .Nullable)
+			condition.AppendF("{}.HasValue", expr);
+		else if (!spec.mType.IsValueType)
+			condition.AppendF("{} != null", expr);
+	}
+
+	/// @brief Delete `expr` (when owned: no allocator, and there is a value) and what it owns.
 	public static void EmitDeleteOwned(String code, StringView indent, ValueSpec spec, StringView expr)
 	{
 		if (!spec.NeedsDelete)
 			return;
-		code.AppendF("{}if (_alloc == null && {} != null)\n{}{{\n", indent, expr, indent);
+		let condition = HasValueExpr(spec, expr, .. scope .());
+		code.AppendF("{}if (_alloc == null{}{})\n{}{{\n", indent, condition.IsEmpty ? "" : " && ", condition, indent);
 		EmitDelete(code, scope $"{indent}\t", spec, expr);
 		code.AppendF("{}}}\n", indent);
 	}
 
 	/// @brief Delete `expr` and everything it owns (a List's or Dictionary's items, keys, nested
-	/// containers).
+	/// containers; what a struct with a release method holds).
 	public static void EmitDelete(String code, StringView indent, ValueSpec spec, StringView expr)
 	{
 		if (!spec.NeedsDelete)
 			return;
+		if (spec.mKind == .Nullable)
+		{
+			EmitDelete(code, indent, spec.mItem, scope $"{expr}.Value");
+			return;
+		}
+		if (spec.mKind == .Object && spec.mType.IsValueType)
+		{
+			code.AppendF("{}{}.{}();\n", indent, expr, spec.mRelease);
+			return;
+		}
 		if (spec.mKind == .List || spec.mKind == .Dictionary)
 			EmitClearItems(code, indent, spec, expr);
 		code.AppendF("{}delete {};\n", indent, expr);
+	}
+
+	/// Deletes a List's or Dictionary's item `expr`, when it holds a value.
+	static void EmitDeleteItem(String code, StringView indent, ValueSpec spec, StringView expr)
+	{
+		let condition = HasValueExpr(spec, expr, .. scope .());
+		if (condition.IsEmpty)
+		{
+			EmitDelete(code, indent, spec, expr);
+			return;
+		}
+		code.AppendF("{}if ({})\n{}{{\n", indent, condition, indent);
+		EmitDelete(code, scope $"{indent}\t", spec, expr);
+		code.AppendF("{}}}\n", indent);
 	}
 
 	/// @brief Delete what a List's or Dictionary's items own (not the container itself).
@@ -356,18 +410,10 @@ internal static class Ownership
 			if (ownsKeys)
 				code.AppendF("{}\t\tdelete {}.key;\n", indent, item);
 			if (ownsItems)
-			{
-				code.AppendF("{}\t\tif ({}.value != null)\n{}\t\t{{\n", indent, item, indent);
-				EmitDelete(code, scope $"{indent}\t\t\t", spec.mItem, scope $"{item}.value");
-				code.AppendF("{}\t\t}}\n", indent);
-			}
+				EmitDeleteItem(code, scope $"{indent}\t\t", spec.mItem, scope $"{item}.value");
 		}
 		else
-		{
-			code.AppendF("{}\t\tif ({} != null)\n{}\t\t{{\n", indent, item, indent);
-			EmitDelete(code, scope $"{indent}\t\t\t", spec.mItem, item);
-			code.AppendF("{}\t\t}}\n", indent);
-		}
+			EmitDeleteItem(code, scope $"{indent}\t\t", spec.mItem, item);
 		code.AppendF("{}\t}}\n{}}}\n", indent, indent);
 	}
 }

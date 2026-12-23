@@ -50,13 +50,18 @@ internal class ValueSpec
 	public bool mPolymorphic;
 	/// An Enum the format writes as its integer value (JsonBeef's EnumsAsNumbers option).
 	public bool mEnumNumbers;
+	/// An Object struct that holds what a read creates (Strings, containers, objects): the name of its
+	/// generated method that deletes it (`JsonRelease`), since a struct has no destructor. Empty: it holds
+	/// nothing of the kind, or the format does not say (it is then left to the user). Set by the format.
+	public String mRelease ~ delete _;
 
 	public this()
 	{
 	}
 
 	/// @brief Whether a value of this spec owns heap objects to delete when it is replaced (a String, a
-	/// class, a List, a Dictionary; a format's scalar that is a class, as YamlBeef's YamlBinary).
+	/// class, a List, a Dictionary; a format's scalar that is a class, as YamlBeef's YamlBinary; a struct
+	/// with a release method, also as a `T?`).
 	public bool NeedsDelete
 	{
 		get
@@ -65,7 +70,11 @@ internal class ValueSpec
 			{
 			case .String, .List, .Dictionary:
 				return true;
-			case .Object, .Converter, .FormatScalar:
+			case .Object:
+				return !mType.IsValueType || (mRelease != null && !mRelease.IsEmpty);
+			case .Nullable:
+				return mItem != null && mItem.NeedsDelete;
+			case .Converter, .FormatScalar:
 				return !mType.IsValueType;
 			default:
 				return false;

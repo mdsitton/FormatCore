@@ -118,6 +118,52 @@ static class MappingTests
 		Test.Assert(code.Contains("delete "));
 	}
 
+	/// A struct has no destructor: what a read made in it is deleted by its generated release method, when
+	/// the format names one.
+	[Test]
+	public static void Ownership_StructsWithARelease()
+	{
+		static ValueSpec Object(bool releases)
+		{
+			let spec = new ValueSpec();
+			spec.mKind = .Object;
+			spec.mType = typeof(StructScalar);
+			if (releases)
+				spec.mRelease = new .("ToyRelease");
+			return spec;
+		}
+		static ValueSpec Of(ValueKind kind, Type type, ValueSpec item)
+		{
+			let spec = new ValueSpec();
+			spec.mKind = kind;
+			spec.mType = type;
+			spec.mKeyType = typeof(int);
+			spec.mKeyKind = .Integer;
+			spec.mItem = item;
+			return spec;
+		}
+		static void Expect(ValueSpec spec, bool clear, StringView expected)
+		{
+			let code = scope String();
+			if (clear)
+				Ownership.EmitClearItems(code, "", spec, "v");
+			else
+				Ownership.EmitDeleteOwned(code, "", spec, "v");
+			code.Replace("\t", "");
+			code.Replace("\n", " ");
+			Test.Assert(code == expected, code);
+			delete spec;
+		}
+		Expect(Object(false), false, "");
+		Expect(Object(true), false, "if (_alloc == null) { v.ToyRelease(); } ");
+		Expect(Of(.Nullable, typeof(StructScalar?), Object(true)), false, "if (_alloc == null && v.HasValue) { v.Value.ToyRelease(); } ");
+		Expect(Of(.List, typeof(List<StructScalar>), Object(false)), true, "");
+		Expect(Of(.List, typeof(List<StructScalar>), Object(true)), true, "if (_alloc == null) { for (let _x0 in v) { _x0.ToyRelease(); } } ");
+		Expect(Of(.List, typeof(List<StructScalar?>), Of(.Nullable, typeof(StructScalar?), Object(true))), true,
+			"if (_alloc == null) { for (let _x0 in v) { if (_x0.HasValue) { _x0.Value.ToyRelease(); } } } ");
+		Expect(Of(.Dictionary, typeof(Dictionary<int, StructScalar>), Object(true)), true, "if (_alloc == null) { for (let _x0 in v) { _x0.value.ToyRelease(); } } ");
+	}
+
 	[Test]
 	public static void CodeWriter_WrapsInThePath()
 	{

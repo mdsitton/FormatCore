@@ -171,6 +171,23 @@ class Bad
 }
 #endif
 
+// FIXTURE OkEnumWithDuplicates: OK
+#if FIXTURE_OkEnumWithDuplicates
+[AllowDuplicates]
+enum Port { Web = 80, Http = 80, Tls = 443 }
+
+[ToyObject]
+class Item
+{
+	public Dictionary<Port, Port> ports;
+}
+
+static class Use
+{
+	public static void Run() => Write<Item>.Run();
+}
+#endif
+
 // FIXTURE OkEnumCasesAsDeclared: OK
 #if FIXTURE_OkEnumCasesAsDeclared
 enum Port { HttpPort, HTTPPort }
