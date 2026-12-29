@@ -46,14 +46,9 @@ This block is FormatCore's `docs/agents-common.md`, written into each repository
 `tools/sync.sh` between the `FormatCore:agents-common` markers: change it in FormatCore, then sync
 (`bash <FormatCore>/tools/sync.sh <repo>`); `--check` fails when a copy drifted.
 
-- **Do not use scripts or bash commands to edit code.** Use the provided `edit` or `write` tools directly. Violating this will result in a work stoppage.
-- **Always use `edit` for changes to existing files**, never `write` unless creating a new file or doing a complete rewrite.
-- **When using `edit` with multiple changes** in the same file, merge nearby changes into a single edit call with multiple entries in the `edits` array.
-- **Do not include large unchanged regions** in `edits[].oldText`. Keep it as small as possible while still being unique.
 - **NEVER REVERT CODE USING GIT OR ANY VERSION CONTROL.** Do not use `git checkout`, `git revert`, `git reset`, or any similar command that discards or rolls back code changes. This destroys work and context. If you think a revert is needed, **end your turn and ask for explicit permission first.**
 - **Never add `Co-Authored-By` or any other attribution trailer to commit messages.**
 - **Use US English spellings** in code, comments and documentation (neighbor, color, behavior).
-- **Commit as Matthew Sitton <matthewsitton@gmail.com>**: `git -c user.name="Matthew Sitton" -c user.email="matthewsitton@gmail.com" commit ...` (the global git identity can differ).
 - **Windows is verified**, not deferred: the `[Test]`s run under the Proton-hosted Windows Beef
   (a `beefbuild-win` wrapper on the PATH, or `BEEFBUILD_WIN`) in Test and TestRelease (`bash ./win-test.sh`)
   before committing.
