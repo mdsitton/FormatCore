@@ -2,41 +2,42 @@
 
 ## Notes for coding agents
 
-- This repository is a Beef language project: **FormatCore**, the shared core library of four
+- This repository is a Beef language project: **FormatCore**, the shared core library of five
   format libraries by the same author — TomlBeef (https://github.com/mdsitton/TomlBeef), KdlBeef
-  (https://github.com/mdsitton/KdlBeef), XmlBeef (https://github.com/mdsitton/XmlBeef) and JsonBeef
-  (https://github.com/mdsitton/JsonBeef).
-  It holds what they duplicate (input cursors, UTF-8 and scanning, encodings, errors and diagnostics,
+  (https://github.com/mdsitton/KdlBeef), XmlBeef (https://github.com/mdsitton/XmlBeef), JsonBeef
+  (https://github.com/mdsitton/JsonBeef) and YamlBeef (https://github.com/mdsitton/YamlBeef).
+  It holds what they share (input cursors, UTF-8 and scanning, encodings, errors and diagnostics,
   limits, arenas and node tables, numbers, the typed-mapping generator framework, test and benchmark
-  tooling); `docs/plan.md` says what moves here, in which order, and how each sibling migrates.
+  tooling); `docs/architecture.md` describes the design as built, while `docs/plan.md` and
+  `docs/migration.md` record the original plan and how the first four siblings migrated.
 - **The siblings are this library's users, and they are hot code.** Every change here is measured in
   the siblings (instructions per input byte, e.g. XmlBeef's `bench/instructions.sh`) before and after;
   a shared component must specialize and inline exactly as the copy it replaces
   (`docs/beef-sharing-experiments.md` has the rules for generics, `[Inline]`, constant tables and
   comptime across projects).
-- **Never edit a sibling repository from a FormatCore session** unless the author asks for that
-  migration step: other sessions work in them. Migration steps are planned in `docs/plan.md` and
-  done in the sibling, one sibling at a time.
+- **Never edit a sibling repository from a FormatCore session** unless the author asks for it:
+  other sessions work in them. Changes reach the siblings through a new `v0.1.x` tag (and
+  `bash tools/sync.sh <repo>` for vendored scripts and the shared AGENTS block), applied in each
+  sibling.
 - **The shared rules, gotchas and conventions** below (between the `FormatCore:agents-common` markers)
   are `docs/agents-common.md`, which `tools/sync.sh` also writes into each sibling's AGENTS.md: edit
-  that file, never the region, then `bash tools/sync.sh .` (and each sibling's sync in its migration
-  step).
+  that file, never the region, then `bash tools/sync.sh .` (and `bash tools/sync.sh <repo>` in each
+  sibling).
 - Beef `String` stores UTF-8 data and is mutable. Prefer `StringView` for borrowed string inputs.
 - Beef uses manual and scope-based memory management. There is no tracing garbage collector.
 - This project currently targets Linux64 first; Windows is verified with the Windows BeefBuild under
   Proton (a `beefbuild-win` wrapper on the PATH, `bash ./win-test.sh`), as in the siblings.
 - Preferred CLI tool: `beefbuild` on Linux, `BeefBuild` on Windows. Use from `PATH`.
-- Start with `docs/plan.md` (the plan and handoff), the surveys of what the siblings duplicate
-  (`docs/survey-input.md`, `docs/survey-data.md`, `docs/survey-typed-and-tooling.md`),
-  `docs/beef-sharing-experiments.md` (how Beef behaves across project boundaries, measured) and
-  `docs/status.md` (current state, verification baseline, open items). Keep `status.md` current:
-  remove finished items and update the baseline when test counts change. Durable design notes go in
-  `docs/architecture.md` once the implementation has a design worth recording; `docs/plan.md` is the
-  starting plan and is updated as phases complete, not duplicated.
+- Start with `docs/architecture.md` (the design as built), `docs/status.md` (current state,
+  verification baseline, open items), `docs/beef-sharing-experiments.md` (how Beef behaves across
+  project boundaries, measured) and `docs/migration.md` (how the first four siblings moved onto
+  FormatCore). `docs/plan.md` and the pre-FormatCore surveys (`docs/survey-input.md`,
+  `docs/survey-data.md`, `docs/survey-typed-and-tooling.md`) are kept as historical background.
+  Keep `status.md` current: remove finished items and update the baseline when test counts change.
 
 ## Critical rules
 
-- **Verify Beef source/project changes.** After modifying `.bf`, `BeefProj.toml`, or workspace files, run the tests in **both** Debug and Release: `beefbuild -test` and `beefbuild -test -config=TestRelease` (they run FormatCore's, FormatCore.Testing's and ToyTests' `[Test]`s, selected by `ConfigSelections` in `BeefSpace.toml`). Debug catches runtime-check and allocator issues; Release catches optimizer-dependent bugs. Also `bash ./test-leaks.sh`, `bash ./test-codegen.sh` and `bash tests/registry/run.sh` (typed mapping), `bash tools/sync.sh . --check`, and the Windows tests (`bash ./win-test.sh`) before committing. A change to a component a sibling already uses is verified in that sibling too: its full verification (its AGENTS.md) and its instruction counts before and after. Report results. For docs-only edits, no build is required. If verification cannot be run, say why.
+- **Verify Beef source/project changes.** After modifying `.bf`, `BeefProj.toml`, or workspace files, run the tests in **both** Debug and Release: `beefbuild -test` and `beefbuild -test -config=TestRelease` (they run FormatCore's, FormatCore.Testing's and ToyTests' `[Test]`s, selected by `ConfigSelections` in `BeefSpace.toml`). Debug catches runtime-check and allocator issues; Release catches optimizer-dependent bugs. Also `bash ./test-leaks.sh`, `bash ./test-codegen.sh` and `bash tests/registry/run.sh` (typed mapping), `bash tools/sync.sh . --check`, and the Windows tests (`bash ./win-test.sh`) before committing. A change to a component a sibling uses is verified in that sibling too: its full verification (its AGENTS.md) and its instruction counts before and after. Report results. For docs-only edits, no build is required. If verification cannot be run, say why.
 - The rest of the critical rules are the shared ones below.
 
 <!-- FormatCore:agents-common begin -->
@@ -198,9 +199,10 @@ Frame #0 is the crash point. Mangled names map to files (`bf::FormatCore::ByteCu
 
 ## References
 
-- The four siblings, each with `docs/architecture.md` and `docs/status.md`:
+- The five siblings, each with `docs/architecture.md` and `docs/status.md`:
   https://github.com/mdsitton/TomlBeef, https://github.com/mdsitton/KdlBeef,
-  https://github.com/mdsitton/XmlBeef, https://github.com/mdsitton/JsonBeef
+  https://github.com/mdsitton/XmlBeef, https://github.com/mdsitton/JsonBeef,
+  https://github.com/mdsitton/YamlBeef
 - Official Beef documentation: https://www.beeflang.org/docs/; docs source
   https://github.com/beefytech/Beef_website
 - Beef language and tool source: https://github.com/beefytech/Beef
